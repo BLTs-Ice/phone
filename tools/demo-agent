@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""A stand-in for the phone agent on the session bus, with one call in the
+given state, for screenshots of the call screen: tools/demo-agent STATE
+[DIRECTION]. Run it on a bus of its own (dbus-run-session), never beside a
+real agent. Every action is accepted and does nothing."""
+import json
+import sys
+
+from gi.repository import Gio, GLib
+
+XML = """<node><interface name="org.omarchy.Phone">
+  <method name="SendSms"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="x" direction="out"/></method>
+  <method name="RetrySms"><arg type="x" direction="in"/><arg type="b" direction="out"/></method>
+  <method name="MarkRead"><arg type="s" direction="in"/></method>
+  <method name="Dial"><arg type="s" direction="in"/></method>
+  <method name="Answer"/>
+  <method name="HangUp"/>
+  <method name="SendDtmf"><arg type="s" direction="in"/></method>
+  <method name="Calls"><arg type="s" direction="out"/></method>
+  <signal name="MessagesChanged"><arg type="x"/></signal>
+  <signal name="CallStateChanged"><arg type="i"/><arg type="s"/><arg type="s"/><arg type="s"/></signal>
+</interface></node>"""
+
+
+def main(state, direction):
+    # "none": an agent with no call, for screenshots of the recents and keypad.
+    calls = "[]" if state == "none" else json.dumps(
+        [{"id": 1, "direction": direction, "state": state, "number": "+905555550101"}])
+
+    def call(_conn, _sender, _path, _iface, method, _params, invocation):
+        if method == "Calls":
+            invocation.return_value(GLib.Variant("(s)", (calls,)))
+        elif method == "SendSms":
+            invocation.return_value(GLib.Variant("(x)", (1,)))
+        elif method == "RetrySms":
+            invocation.return_value(GLib.Variant("(b)", (True,)))
+        else:
+            invocation.return_value(None)
+
+    def acquired(conn, _name):
+        conn.register_object("/org/omarchy/Phone", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, "org.omarchy.Phone", Gio.BusNameOwnerFlags.NONE, acquired, None, None)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: tools/demo-agent STATE [DIRECTION]")
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else "incoming")
