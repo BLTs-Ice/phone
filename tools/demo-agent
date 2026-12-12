@@ -2,7 +2,7 @@
 """A stand-in for the phone agent on the session bus, with one call in the
 given state, for screenshots of the call screen: tools/demo-agent STATE
 [DIRECTION]. Run it on a bus of its own (dbus-run-session), never beside a
-real agent. Every action is accepted and does nothing."""
+real agent. Audio controls update only the in-memory demo."""
 import json
 import sys
 
@@ -22,10 +22,19 @@ XML = """<node><interface name="org.omarchy.Phone">
 </interface></node>"""
 
 
+VOICE = """<node><interface name="org.omarchy.PhoneVoice">
+  <method name="State"><arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+  <method name="SetMuted"><arg type="i" direction="in"/><arg type="b" direction="in"/>
+    <arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+  <method name="SetSpeaker"><arg type="i" direction="in"/><arg type="b" direction="in"/>
+    <arg type="i" direction="out"/><arg type="b" direction="out"/><arg type="b" direction="out"/></method>
+</interface></node>"""
+
+
 def main(state, direction):
     # "none": an agent with no call, for screenshots of the recents and keypad.
     calls = "[]" if state == "none" else json.dumps(
-        [{"id": 1, "direction": direction, "state": state, "number": "+905555550101"}])
+        [{"id": 1, "direction": direction, "state": state, "number": "+12025550101"}])
 
     def call(_conn, _sender, _path, _iface, method, _params, invocation):
         if method == "Calls":
@@ -37,8 +46,22 @@ def main(state, direction):
         else:
             invocation.return_value(None)
 
+    muted = speaker = False
+
+    def voice(_conn, _sender, _path, _iface, method, params, invocation):
+        nonlocal muted, speaker
+        if method == "SetMuted" and params[0] == 1:
+            muted = params[1]
+        if method == "SetSpeaker" and params[0] == 1:
+            speaker = params[1]
+        invocation.return_value(GLib.Variant("(ibb)", (1, muted, speaker)))
+
     def acquired(conn, _name):
         conn.register_object("/org/omarchy/Phone", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call)
+
+        if state == "active":
+            conn.register_object("/org/omarchy/PhoneVoice", Gio.DBusNodeInfo.new_for_xml(VOICE).interfaces[0], voice)
+            Gio.bus_own_name_on_connection(conn, "org.omarchy.PhoneVoice.Active", Gio.BusNameOwnerFlags.NONE)
 
     Gio.bus_own_name(Gio.BusType.SESSION, "org.omarchy.Phone", Gio.BusNameOwnerFlags.NONE, acquired, None, None)
     GLib.MainLoop().run()

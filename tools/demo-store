@@ -14,13 +14,13 @@ SCHEMA = """CREATE TABLE calls (id INTEGER PRIMARY KEY, peer TEXT NOT NULL, dire
 MINUTE = 60 * 1000
 # peer, direction, minutes ago, seconds connected (None: never answered)
 CALLS = [
-    ("+905555550101", "outgoing", 12, 184),
-    ("+905555550102", "incoming", 95, None),
-    ("+905555550103", "incoming", 60 * 5, 42),
-    ("+905555550101", "incoming", 60 * 26, 615),
-    ("+905555550104", "outgoing", 60 * 30, None),
-    ("+905555550105", "incoming", 60 * 24 * 3, 8),
-    ("+905555550102", "outgoing", 60 * 24 * 9, 1260),
+    ("+12025550101", "outgoing", 12, 184),
+    ("+12025550102", "incoming", 95, None),
+    ("+12025550103", "incoming", 60 * 5, 42),
+    ("+12025550101", "incoming", 60 * 26, 615),
+    ("+12025550104", "outgoing", 60 * 30, None),
+    ("+12025550105", "incoming", 60 * 24 * 3, 8),
+    ("+12025550102", "outgoing", 60 * 24 * 9, 1260),
 ]
 
 

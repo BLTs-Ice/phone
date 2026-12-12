@@ -98,7 +98,13 @@ string(CONFIGURE [=[
   endif()
 ]=] install_icon @ONLY)
 install(CODE "${install_icon}")
-install(FILES share/phone.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/icons)
+install(FILES share/phone.svg.tpl share/phone.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/phone/icons)
+option(OMARCHY_ICON_SETS "Include the Omarchy A system icon templates" OFF)
+if(OMARCHY_ICON_SETS)
+  foreach(icon_set IN ITEMS papercraft arcade)
+    install(FILES share/${PROJECT_NAME}.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omarchy/icons/${icon_set})
+  endforeach()
+endif()
 configure_file(share/phone-agent.service ${CMAKE_BINARY_DIR}/phone-agent.service @ONLY)
 # A package puts user units in /usr/lib/systemd/user; a `--prefix ~/.local`
 # install needs -DPHONE_USER_UNIT_DIR=share/systemd/user, where systemd looks.
