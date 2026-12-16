@@ -2,6 +2,20 @@
 
 A Qt 6 dialer and user-session telephony agent for Linux phones. Dial, answer and decline calls, send keypad tones, mute the microphone, use the speaker and view recent calls. Tap a person's name or portrait to see their card. Tap the handset beside a number to call it.
 
+## Install on Omarchy A
+
+Run as your desktop user in a terminal on the ARM64 phone.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BLTs-Ice/phone/main/install.sh | bash
+```
+
+Open Phone from the launcher or run `phone`. Setup starts the Phone agent for this desktop user. On devices with a baseband sound path it also enables the call audio helper. Calls and SMS need a configured modem provider. This installer places no calls, sends no messages and leaves mobile data settings alone.
+
+If [Phone Suite](https://github.com/BLTs-Ice/phone-suite) is installed, the script leaves the bundle in place. Update the suite to update this component.
+
+The [installer](install.sh) verifies the SHA-256 digest and package identity before asking pacman to install the [ARM64 release](https://github.com/BLTs-Ice/phone/releases/tag/v0.1.0). The [build recipe](packaging/PKGBUILD) is available separately. To remove this standalone package, run `sudo pacman -R phone`.
+
 ## Recommended
 
 [Phone Suite](https://github.com/BLTs-Ice/phone-suite) bundles Phone, Contacts, Messages and the Mobile Data panel. Phone and its agent handle calls and SMS.
