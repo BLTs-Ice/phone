@@ -473,6 +473,8 @@ void Agent::callEvent(const QJsonObject &event) {
 
     if (state == QLatin1String("incoming")) {
         m_ringer->start();
+        if (m_lightScreen)
+            m_lightScreen();
         // The phone window shows the call full screen, with its buttons; a
         // notification over it would only hide its top. Only when no window
         // can be shown does the call come as a notification instead.

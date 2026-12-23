@@ -185,6 +185,7 @@ private slots:
     void errorsAreExplained();
     void messageWithoutAnAnswerIsNotRepeated();
     void hangUpNamesTheCall();
+    void incomingCallLightsTheScreen();
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
     void ringIsAValidWave();
 
@@ -907,6 +908,19 @@ void AgentTests::hangUpNamesTheCall() {
     r->agent->HangUp(1); // too late: the other call must go on
     QTest::qWait(50);
     QCOMPARE(r->service->commands.size(), 1);
+}
+
+void AgentTests::incomingCallLightsTheScreen() {
+    auto r = currentRig();
+    int lit = 0;
+    r->agent->setScreenLight([&lit] { ++lit; });
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "dialing"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_VERIFY(r->ringer.ringing());
+    QTest::qWait(50);
+    QCOMPARE(lit, 1);
 }
 
 void AgentTests::glyphsAreTheShellFontsEnvelopeAndHandsets() {

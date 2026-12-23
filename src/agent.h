@@ -40,6 +40,8 @@ public:
     // which the bus starts the window for; tests replace it.
     using WindowOpener = std::function<void(std::function<void(bool shown)>)>;
     void setWindowOpener(WindowOpener opener) { m_openWindow = std::move(opener); }
+    // How an incoming call lights the screen. The service only wakes the phone.
+    void setScreenLight(std::function<void()> light) { m_lightScreen = std::move(light); }
     // How a number is named in notifications: by default the number itself;
     // the agent names it from the contacts app's book.
     using Namer = std::function<QString(const QString &number)>;
@@ -119,6 +121,7 @@ private:
 
     WindowOpener m_openWindow;
     Namer m_name;
+    std::function<void()> m_lightScreen;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
     int m_bearerId = -1;
