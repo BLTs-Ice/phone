@@ -382,7 +382,14 @@ private slots:
         QVERIFY(client.radio.canUnlock());
         QVERIFY(!backend.call("+12025550102"));
         QVERIFY(client.dialled.isEmpty());
-        client.radio.receive(R"({"sim":"ready"})");
+        client.radio.receive(R"({"sim":"ready","modem":"offline"})");
+        QCOMPARE(client.radio.warning(), "The cellular service is not running");
+        QVERIFY(!backend.call("+12025550102"));
+        client.radio.receive(R"({"sim":"ready","modem":"ready"})");
+        QVERIFY(client.radio.warning().isEmpty());
+        // Wi-Fi Calling can work without an answer of the modem.
+        client.radio.receive(R"({"sim":"ready","modem":"silent"})");
+        QVERIFY(!client.radio.warning().isEmpty());
         QVERIFY(backend.call("+12025550102"));
         QCOMPARE(client.dialled.size(),1);
     }

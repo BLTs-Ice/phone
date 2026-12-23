@@ -182,6 +182,7 @@ private slots:
     void recordsAreReadOverTheSocket();
     void quickSwapAsksForTheCard();
     void statusEventsCarryModemAndBearer();
+    void errorsAreExplained();
     void messageWithoutAnAnswerIsNotRepeated();
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
     void ringIsAValidWave();
@@ -863,13 +864,31 @@ void AgentTests::statusEventsCarryModemAndBearer() {
     QVERIFY(r->agent->RadioState().contains("\"modem\":\"ready\""));
 }
 
+void AgentTests::errorsAreExplained() {
+    auto r = currentRig();
+    started(*r);
+    const auto sent = [&](const QString &code) {
+        r->service->errors["sms-send"] = code;
+        const qint64 id = r->agent->SendSms(Number, "Hello");
+        QTRY_COMPARE(r->store->messageStatus(id), QString("failed"));
+        QCOMPARE(r->notifier.shown.last().summary, "Message not sent");
+    };
+    sent("modem_dead");
+    QCOMPARE(r->notifier.shown.last().body, "The modem does not respond. Restart the phone.\nHello");
+    sent("sms_failed");
+    QCOMPARE(r->notifier.shown.last().body, "The network did not accept the message\nHello");
+    // One that is newer than this app.
+    sent("something_new");
+    QCOMPARE(r->notifier.shown.last().body, "In the service's words\nHello");
+}
+
 void AgentTests::messageWithoutAnAnswerIsNotRepeated() {
     auto r = currentRig();
     started(*r);
     r->service->mute << "sms-send";
     const qint64 id = r->agent->SendSms(Number, "Hello");
     QTRY_COMPARE(r->store->messageStatus(id), QString("failed"));
-    QCOMPARE(r->notifier.shown.last().summary, "Message not sent");
+    QCOMPARE(r->notifier.shown.last().summary, "Message may not have been sent");
     QTest::qWait(100);
     QCOMPARE(r->service->commands.size(), 1);
 }

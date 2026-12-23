@@ -91,6 +91,7 @@ private:
     void setSim(const QString &state, bool baseline = false);
     void clearOutbox();
     bool simUnavailable() const;
+    QString unavailable() const;
     void setModem(const QString &state);
     void checkCard();
     void applyStatus(const QJsonObject &status);
@@ -104,6 +105,7 @@ private:
     void sendNext();
     void readNext();
     bool store(const QString &name, const QJsonObject &record);
+    static QString explain(const ModemReply &reply, const ModemRequest &request);
     // Runs a service command for a D-Bus caller and answers it when done.
     QString forward(const ModemRequest &operation);
 

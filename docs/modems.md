@@ -40,7 +40,7 @@ An iPhone 6 port could provide these sockets through a service for its own modem
 
 The contract is the section "Writing a phone app" in the [integration guide](https://github.com/BLTs-Ice/cellular/blob/main/docs/integration.md) of the cellular service. This is the part that Phone uses. Everything here works with commit `4e1954d` of the service. Phone also works with older versions, back to `8989e14`, in the [older form](#older-services).
 
-The [local adapter](../src/modem/cellularlink.cpp) opens one connection per command. Requests are UTF-8 lines terminated by LF. Phone puts the word `json` in front. Reply with `{"ok":true,"result":...}` or `{"ok":false,"code":"no_call","message":"..."}` and close the connection. Use short messages without private identifiers. If the connection closes without a reply, the outcome is unknown, and Phone never repeats the request.
+The [local adapter](../src/modem/cellularlink.cpp) opens one connection per command. Requests are UTF-8 lines terminated by LF. Phone puts the word `json` in front. Reply with `{"ok":true,"result":...}` or `{"ok":false,"code":"no_call","message":"..."}` and close the connection. Phone translates the codes that it knows and shows the message of any other, so use short messages without private identifiers. If the connection closes without a reply, Phone tells the user that the outcome is unknown and never repeats the request.
 
 | Request | Effect |
 | --- | --- |

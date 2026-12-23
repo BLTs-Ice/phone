@@ -286,7 +286,7 @@ bool Backend::call(const QString &number) {
         fail(tr("Emergency calls are unavailable. Use another phone."));
         return false;
     }
-    if (!m_client->radio.warning().isEmpty()) {
+    if (m_client->radio.blocked()) {
         fail(m_client->radio.warning());
         return false;
     }

@@ -16,6 +16,7 @@
 #include "modem/modem.h"
 #include "notifier.h"
 #include "phonenumber.h"
+#include "radiostatus.h"
 #include "store.h"
 
 namespace {
@@ -147,6 +148,11 @@ QString Agent::RadioState() const {
 
 bool Agent::simUnavailable() const {
     return !m_sim.isEmpty() && m_sim != "ready";
+}
+
+QString Agent::unavailable() const {
+    const QString reason = RadioStatus::modemText(m_link->connected() ? m_modem : QStringLiteral("offline"));
+    return reason.isEmpty() ? tr("SIM is not ready") : reason;
 }
 
 void Agent::setSim(const QString &state, bool baseline) {
@@ -351,7 +357,7 @@ bool Agent::store(const QString &name, const QJsonObject &record) {
 qlonglong Agent::SendSms(const QString &number, const QString &text) {
     if (!m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+            sendErrorReply(QDBusError::Failed, unavailable());
         return 0;
     }
     const QString peer = PhoneNumber::normalize(number);
@@ -375,7 +381,7 @@ qlonglong Agent::SendSms(const QString &number, const QString &text) {
 bool Agent::RetrySms(qlonglong id) {
     if (!m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+            sendErrorReply(QDBusError::Failed, unavailable());
         return false;
     }
     QString peer, text;
@@ -407,7 +413,7 @@ void Agent::sendNext() {
     const ModemRequest request{ModemRequest::SendSms, message.number, message.text};
     // The network may take a minute for each part. This is the patience of the
     // service's own client.
-    m_link->send(request, [this, message](const ModemReply &reply) {
+    m_link->send(request, [this, message, request](const ModemReply &reply) {
         QList<int> references;
         for (const auto reference : reply.result["reference"].toArray())
             references << reference.toInt();
@@ -415,8 +421,10 @@ void Agent::sendNext() {
         qInfo("phone-agent: message id=%lld %s, parts=%lld", message.id, reply.ok ? "sent" : "failed",
               qlonglong(references.size()));
         if (!reply.ok) {
+            const bool unknown = reply.code == ModemReply::noAnswer();
             m_notifier->show(QStringLiteral("unsent-%1").arg(message.id), Notifier::Message,
-                             tr("Message not sent"), shortened(message.text));
+                             unknown ? tr("Message may not have been sent") : tr("Message not sent"),
+                             explain(reply, request) + '\n' + shortened(message.text));
         }
         emit MessagesChanged(message.id);
         m_sending = false;
@@ -514,6 +522,36 @@ void Agent::endCall(int id, Call &call) {
     call.state = QStringLiteral("ended");
 }
 
+// Why a request failed, in the user's language. A reason nobody has translated
+// yet appears in the provider's words.
+QString Agent::explain(const ModemReply &reply, const ModemRequest &request) {
+    const QString &code = reply.code;
+    if (code == ModemReply::notSent()) return RadioStatus::modemText("offline");
+    if (code == ModemReply::noAnswer()) return tr("The cellular service did not confirm this. Check before trying again.");
+    if (code == "modem_silent" || code == "modem_lost" || code == "modem_not_connected")
+        return RadioStatus::modemText("silent");
+    if (code == "modem_dead") return RadioStatus::modemText("dead");
+    if (code == "modem_not_ready") return RadioStatus::modemText("starting");
+    if (code == "no_modem") return RadioStatus::modemText("off");
+    if (code == "sim_not_ready" || code == "sim_network") return tr("SIM is not ready");
+    if (code == "sim_pin_required") return tr("Enter the SIM PIN in Mobile Data");
+    if (code == "sim_puk_required") return tr("Enter the PUK in Mobile Data");
+    if (code == "sim_blocked") return tr("SIM blocked. Contact your carrier.");
+    if (code == "emergency_unsupported") return tr("Emergency calls are unavailable. Use another phone.");
+    if (code == "bad_number") return tr("Not a phone number");
+    if (code == "no_call") return tr("There is no such call any more");
+    if (code == "smsc_unreadable") return tr("Could not read the message center number from the SIM");
+    if (code == "sim_busy" || code == "control_busy")
+        return request.operation == ModemRequest::Dial ? tr("Cannot start another call right now")
+                                                       : tr("The modem is busy. Try again.");
+    if (code == "dial_failed") return tr("The call could not be placed");
+    if (code == "answer_failed") return tr("The call could not be answered");
+    if (code == "hang_up_failed") return tr("The call could not be ended");
+    if (code == "dtmf_failed" || code == "no_active_call") return tr("The tone could not be sent");
+    if (code == "sms_failed") return tr("The network did not accept the message");
+    return reply.text;
+}
+
 QString Agent::forward(const ModemRequest &operation) {
     const bool dial = operation.operation == ModemRequest::Dial;
     if (dial)
@@ -531,18 +569,18 @@ QString Agent::forward(const ModemRequest &operation) {
     m_link->send(operation, [request, operation, completed](const ModemReply &reply) {
         completed(reply.ok);
         QDBusConnection::sessionBus().send(reply.ok ? request.createReply(reply.text)
-                                                    : request.createErrorReply(QDBusError::Failed, reply.text));
+                                                    : request.createErrorReply(QDBusError::Failed, explain(reply, operation)));
     }, 30000);
     return {};
 }
 
 QString Agent::Dial(const QString &number) {
-    if (simUnavailable()) {
+    if (!m_link->connected() || simUnavailable()) {
         if (calledFromDBus())
-            sendErrorReply(QDBusError::Failed, tr("SIM is not ready"));
+            sendErrorReply(QDBusError::Failed, unavailable());
         return {};
     }
-    if (!m_link->connected() || !m_calls.isEmpty() || !m_dialGuard.hasExpired()) {
+    if (!m_calls.isEmpty() || !m_dialGuard.hasExpired()) {
         if (calledFromDBus())
             sendErrorReply(QDBusError::Failed, tr("Cannot start another call right now"));
         return {};
