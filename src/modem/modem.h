@@ -9,7 +9,7 @@
 struct ModemRequest {
     enum Operation { Dial, Answer, HangUp, Dtmf, SendSms, ReadSms, AckSms, SimStatus };
     Operation operation;
-    // The number, the tones, the SMS destination or its record.
+    // The number, the tones, the call to end, the SMS destination or its record.
     QString argument = {};
     QString body = {}; // unencoded text for SendSms
 };

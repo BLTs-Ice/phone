@@ -314,7 +314,7 @@ void Backend::answer() {
 }
 
 void Backend::hangUp() {
-    m_client->hangUp([this](bool ok, const QString &error) {
+    m_client->hangUp(callId(), [this](bool ok, const QString &error) {
         if (!ok)
             fail(error);
     });

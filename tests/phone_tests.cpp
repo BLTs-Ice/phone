@@ -205,8 +205,9 @@ public:
         ++answers;
         done(true, {});
     }
-    void hangUp(Done done) override {
+    void hangUp(int id, Done done) override {
         ++hangUps;
+        hungUp = id;
         done(true, {});
     }
     void sendDtmf(const QString &digits, Done done) override {
@@ -218,7 +219,7 @@ public:
     bool dialOk = true;
     QString current = QStringLiteral("[]");
     QStringList dialled, tones;
-    int answers = 0, hangUps = 0;
+    int answers = 0, hangUps = 0, hungUp = -1;
 };
 
 class FakeTones : public KeyTones {
@@ -1105,6 +1106,7 @@ private slots:
         QCOMPARE(backend.entry(), QString());
         QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
         QCOMPARE(client.hangUps, 1);
+        QCOMPARE(client.hungUp, backend.callId());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

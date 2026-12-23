@@ -121,12 +121,15 @@ QByteArray encode(const ModemRequest &request) {
     const auto &arg = request.argument;
     static const QRegularExpression number(R"(\A\+?[0-9*#]{1,64}\z)");
     static const QRegularExpression tones(R"(\A[0-9*#A-Da-d]{1,64}\z)");
+    static const QRegularExpression call(R"(\A[0-9]{1,5}\z)");
     static const QRegularExpression record(R"(\A[0-9]{1,24}\.json\z)");
     switch (request.operation) {
     case ModemRequest::Answer: return "answer";
     case ModemRequest::SimStatus: return "sim pin status";
     case ModemRequest::HangUp:
-        return "hang-up";
+        if (arg.isEmpty()) return "hang-up";
+        if (call.match(arg).hasMatch()) return "hang-up " + arg.toLatin1();
+        break;
     case ModemRequest::Dial:
         if (number.match(arg).hasMatch()) return "dial " + arg.toLatin1();
         break;

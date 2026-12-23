@@ -184,6 +184,7 @@ private slots:
     void statusEventsCarryModemAndBearer();
     void errorsAreExplained();
     void messageWithoutAnAnswerIsNotRepeated();
+    void hangUpNamesTheCall();
     void glyphsAreTheShellFontsEnvelopeAndHandsets();
     void ringIsAValidWave();
 
@@ -890,6 +891,21 @@ void AgentTests::messageWithoutAnAnswerIsNotRepeated() {
     QTRY_COMPARE(r->store->messageStatus(id), QString("failed"));
     QCOMPARE(r->notifier.shown.last().summary, "Message may not have been sent");
     QTest::qWait(100);
+    QCOMPARE(r->service->commands.size(), 1);
+}
+
+void AgentTests::hangUpNamesTheCall() {
+    auto r = currentRig();
+    started(*r);
+    r->service->emitEvent(call(1, "outgoing", "active"));
+    r->service->emitEvent(call(2, "incoming", "incoming"));
+    QTRY_VERIFY(r->ringer.ringing());
+    r->agent->HangUp(1);
+    QTRY_COMPARE(r->service->commands, QStringList{"hang-up 1"});
+    r->service->emitEvent(call(1, "outgoing", "ended"));
+    QTRY_VERIFY(!r->agent->Calls().contains("\"id\":1"));
+    r->agent->HangUp(1); // too late: the other call must go on
+    QTest::qWait(50);
     QCOMPARE(r->service->commands.size(), 1);
 }
 

@@ -62,7 +62,9 @@ public slots:
     Q_SCRIPTABLE void MarkRead(const QString &peer);
     Q_SCRIPTABLE QString Dial(const QString &number);
     Q_SCRIPTABLE QString Answer();
+    // Without an ID, the most urgent call.
     Q_SCRIPTABLE QString HangUp();
+    Q_SCRIPTABLE QString HangUp(int id);
     Q_SCRIPTABLE QString SendDtmf(const QString &digits);
     // The calls in progress, as JSON: [{id, direction, state, number}].
     Q_SCRIPTABLE QString Calls() const;

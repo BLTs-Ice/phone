@@ -597,6 +597,13 @@ QString Agent::Dial(const QString &number) {
 QString Agent::Answer() { return forward({ModemRequest::Answer}); }
 QString Agent::HangUp() { return forward({ModemRequest::HangUp}); }
 
+QString Agent::HangUp(int id) {
+    // It ended by itself. Another one must not end in its place.
+    if (!m_calls.contains(id))
+        return {};
+    return forward({ModemRequest::HangUp, QString::number(id)});
+}
+
 QString Agent::SendDtmf(const QString &digits) { return forward({ModemRequest::Dtmf, digits}); }
 
 QString Agent::Calls() const {

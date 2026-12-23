@@ -46,7 +46,7 @@ The [local adapter](../src/modem/cellularlink.cpp) opens one connection per comm
 | --- | --- |
 | `dial <number>` | Start one outgoing call. |
 | `answer` | Accept the ringing call. |
-| `hang-up` | Decline or end the current call. |
+| `hang-up <id>` | Decline or end this call. Without an ID, the most urgent one. |
 | `dtmf <digits>` | Send the supplied phone keypad tones. |
 | `sms-send <number> <base64>` | Submit a UTF-8 text encoded as Base64. Return `{"reference":[1,2]}` for two submitted parts. Phone waits up to 430 seconds. |
 | `sms-read <record>` | Return one stored message. The code `bad_record` means that there is none. |
