@@ -7,17 +7,19 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QQueue>
+#include <QSet>
 #include <QTimer>
 #include <functional>
 
 class Modem;
+struct ModemReply;
 struct ModemRequest;
 class Notifier;
 class Ringer;
 class Store;
 
 // `phone agent`: the user's side of the cellular service. It moves incoming
-// messages from the service's spool into the store (and only then lets the
+// messages from the service into the store (and only then lets the
 // service delete them), keeps the call log, notifies and rings, and offers
 // org.omarchy.Phone on the session bus for the apps. Nothing it logs carries
 // a number or a message's text.
@@ -42,9 +44,13 @@ public:
     // the agent names it from the contacts app's book.
     using Namer = std::function<QString(const QString &number)>;
     void setNamer(Namer namer) { m_name = std::move(namer); }
-    void setStatusPath(const QString &path, int traySettleMs = 16000) {
-        m_statusPath = path;
-        m_trayCheck.setInterval(traySettleMs);
+    // The status file of a service that does not send its status as events.
+    void setStatusPath(const QString &path) { m_statusPath = path; }
+    // How long after a card was pushed in to look at it, and how long a
+    // service may be gone before its calls are given up.
+    void setDelays(int trayMs, int goneMs) {
+        m_trayCheck.setInterval(trayMs);
+        m_gone.setInterval(goneMs);
     }
 
 public slots:
@@ -85,11 +91,19 @@ private:
     void setSim(const QString &state, bool baseline = false);
     void clearOutbox();
     bool simUnavailable() const;
+    void setModem(const QString &state);
+    void checkCard();
+    void applyStatus(const QJsonObject &status);
     void updateBearer(int id, const QString &bearer);
     void watchCall(bool active);
     QJsonObject snapshot() const;
+    void connectedChanged(bool connected);
+    void settle();
+    void finishCall(int id);
     void endCall(int id, Call &call);
     void sendNext();
+    void readNext();
+    bool store(const QString &name, const QJsonObject &record);
     // Runs a service command for a D-Bus caller and answers it when done.
     QString forward(const ModemRequest &operation);
 
@@ -102,7 +116,7 @@ private:
     WindowOpener m_openWindow;
     Namer m_name;
     QString m_spool;
-    QString m_statusPath, m_sim, m_bearer;
+    QString m_statusPath, m_sim, m_modem, m_bearer;
     int m_bearerId = -1;
     enum Presence { Unset, Empty, Present };
     Presence m_presence = Unset;
@@ -110,6 +124,13 @@ private:
     qint64 m_trayNotice = 0;
     QFileSystemWatcher m_callWatch;
     QHash<int, Call> m_calls;
+    // The calls from before the connection was lost. The modem goes on with
+    // them when the service crashes, and the next instance reports them again.
+    QSet<int> m_held;
+    QTimer m_gone;
+    QStringList m_records; // waiting at the service
+    QTimer m_readAgain;
+    bool m_reading = false;
     QDeadlineTimer m_dialGuard{0};
     QQueue<Outgoing> m_outbox;
     bool m_sending = false;

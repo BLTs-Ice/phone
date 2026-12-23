@@ -26,6 +26,11 @@ QString shortened(const QString &text, int length = 160) {
     return text.size() <= length ? text : text.left(length - 1) + QChar(0x2026);
 }
 
+const QRegularExpression &recordName() {
+    static const QRegularExpression name("^[0-9]{1,24}\\.json$");
+    return name;
+}
+
 } // namespace
 
 QString Agent::nameOf(const QString &number) const {
@@ -53,40 +58,63 @@ Agent::Agent(Store *store, Modem *link, Notifier *notifier, Ringer *ringer, cons
     // The provider publishes a state event only on a change. A fast swap
     // between two ready cards can generate edges without that last event.
     m_trayCheck.setSingleShot(true);
-    connect(&m_trayCheck, &QTimer::timeout, this, [this] {
-        if (!m_link->connected() || m_statusPath.isEmpty()
-            || QFileInfo(m_statusPath).lastModified().toMSecsSinceEpoch() <= m_trayNotice)
-            return;
-        const auto state = snapshot();
-        if (state["modem"].toBool() && state["capabilities"].toObject()["sim_pin"].toBool())
-            setSim(state["sim_lock"].toString());
+    m_gone.setSingleShot(true);
+    setDelays(16000, 20000);
+    connect(&m_trayCheck, &QTimer::timeout, this, &Agent::checkCard);
+    connect(&m_callWatch, &QFileSystemWatcher::directoryChanged, this, [this] { applyStatus(snapshot()); });
+    connect(m_link, &Modem::statusEvent, this, &Agent::applyStatus);
+    connect(m_link, &Modem::ready, this, &Agent::settle);
+    connect(&m_gone, &QTimer::timeout, this, [this] {
+        settle();
+        setModem("offline");
     });
-    connect(&m_callWatch, &QFileSystemWatcher::directoryChanged, this, [this] {
-        const auto state = snapshot();
-        const int id = state["call_id"].toInt(-1);
-        if (m_calls.contains(id))
-            updateBearer(id, state["ims_call"].toString());
-    });
-    connect(m_link, &Modem::smsRecord, this, &Agent::scanSpool);
-    connect(m_link, &Modem::connectedChanged, this, [this](bool connected) {
-        if (connected) {
-            const auto state = snapshot();
-            const bool supported = state["capabilities"].toObject()["sim_pin"].toBool();
-            setSim(supported && state["modem"].toBool() ? state["sim_lock"].toString() : QString(), true);
-            // Records stored while the agent was away or disconnected.
+    connect(m_link, &Modem::smsRecord, this, [this](const QString &name) {
+        if (!m_link->complete()) {
             scanSpool();
-            sendNext();
-            return;
+        } else if (recordName().match(name).hasMatch() && !m_records.contains(name)) {
+            m_records << name;
+            readNext();
         }
-        // The service restarted: its calls are gone, and it reports the live
-        // ones again when the agent reconnects.
-        for (auto it = m_calls.begin(); it != m_calls.end(); ++it)
-            endCall(it.key(), it.value());
-        m_calls.clear();
-        watchCall(false);
-        clearOutbox();
-        setSim({}, true);
     });
+    m_readAgain.setSingleShot(true);
+    m_readAgain.setInterval(30000);
+    connect(&m_readAgain, &QTimer::timeout, this, &Agent::readNext);
+    connect(m_link, &Modem::connectedChanged, this, &Agent::connectedChanged);
+}
+
+void Agent::connectedChanged(bool connected) {
+    if (connected) {
+        // Everything else arrives as events, up to ready().
+        if (m_link->complete())
+            return;
+        settle();
+        const auto state = snapshot();
+        const bool supported = state["capabilities"].toObject()["sim_pin"].toBool();
+        setSim(supported && state["modem"].toBool() ? state["sim_lock"].toString() : QString(), true);
+        setModem(state["modem_state"].toString());
+        // Records stored while the agent was away or disconnected.
+        scanSpool();
+        return;
+    }
+    for (auto it = m_calls.cbegin(); it != m_calls.cend(); ++it)
+        m_held.insert(it.key());
+    // An older service never says which calls are left.
+    if (!m_link->complete())
+        settle();
+    watchCall(false);
+    clearOutbox();
+    m_records.clear();
+    m_readAgain.stop();
+    setSim({}, true);
+    m_gone.start();
+}
+
+// What was not reported again is over.
+void Agent::settle() {
+    m_gone.stop();
+    const auto held = m_held;
+    for (int id : held)
+        finishCall(id);
 }
 
 bool Agent::registerOnBus() {
@@ -100,6 +128,8 @@ void Agent::start() {
     // The spool is scanned once the service answers: a stored record is only
     // acknowledged over its socket.
     m_link->start();
+    if (!m_link->connected())
+        m_gone.start();
 }
 
 QJsonObject Agent::snapshot() const {
@@ -111,7 +141,7 @@ QJsonObject Agent::snapshot() const {
 
 QString Agent::RadioState() const {
     // Expose no subscriber data, PIN counters, tokens or network addresses.
-    return QString::fromUtf8(QJsonDocument(QJsonObject{{"sim", m_sim}, {"call", m_bearerId},
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"sim", m_sim}, {"modem", m_modem}, {"call", m_bearerId},
                                                       {"bearer", m_bearer}}).toJson(QJsonDocument::Compact));
 }
 
@@ -165,11 +195,49 @@ void Agent::simEvent(const QJsonObject &event) {
         if (m_presence == Unset)
             m_presence = Empty;
         setSim("initializing");
-        if (!m_statusPath.isEmpty()) {
+        if (m_link->complete() || !m_statusPath.isEmpty()) {
             m_trayNotice = QDateTime::currentMSecsSinceEpoch();
             m_trayCheck.start();
         }
     }
+}
+
+void Agent::checkCard() {
+    if (!m_link->connected())
+        return;
+    if (m_link->complete()) {
+        // This reads the card.
+        m_link->send({ModemRequest::SimStatus}, [this](const ModemReply &reply) {
+            // A notice or a confirmed state came in the meantime.
+            if (m_sim != "initializing" || m_trayCheck.isActive())
+                return;
+            const QString state = reply.result["state"].toString();
+            if (reply.ok && !state.isEmpty())
+                setSim(state);
+            if (m_link->connected() && m_sim == "initializing")
+                m_trayCheck.start();
+        });
+        return;
+    }
+    if (m_statusPath.isEmpty() || QFileInfo(m_statusPath).lastModified().toMSecsSinceEpoch() <= m_trayNotice)
+        return;
+    const auto state = snapshot();
+    if (state["modem"].toBool() && state["capabilities"].toObject()["sim_pin"].toBool())
+        setSim(state["sim_lock"].toString());
+}
+
+void Agent::setModem(const QString &state) {
+    if (m_modem == state)
+        return;
+    m_modem = state;
+    emit RadioChanged(RadioState());
+}
+
+void Agent::applyStatus(const QJsonObject &status) {
+    setModem(status["modem_state"].toString());
+    const int id = status["call_id"].toInt(-1);
+    if (m_calls.contains(id))
+        updateBearer(id, status["ims_call"].toString());
 }
 
 void Agent::watchCall(bool active) {
@@ -177,7 +245,7 @@ void Agent::watchCall(bool active) {
         if (!m_callWatch.directories().isEmpty())
             m_callWatch.removePaths(m_callWatch.directories());
         updateBearer(-1, {});
-    } else if (!m_statusPath.isEmpty() && m_callWatch.directories().isEmpty()) {
+    } else if (!m_link->complete() && !m_statusPath.isEmpty() && m_callWatch.directories().isEmpty()) {
         // A handover updates the atomically replaced file without changing
         // the call state. Watch only during a call, with no polling timer.
         m_callWatch.addPath(QFileInfo(m_statusPath).absolutePath());
@@ -217,39 +285,67 @@ void Agent::scanSpool() {
     do {
         m_rescan = false;
         const QDir spool(m_spool);
-        static const QRegularExpression recordName("^[0-9]{1,24}\\.json$");
         for (const QString &name : spool.entryList({"*.json"}, QDir::Files | QDir::NoSymLinks, QDir::Name)) {
-            if (!recordName.match(name).hasMatch())
+            if (!recordName().match(name).hasMatch())
                 continue;
             QFile file(spool.filePath(name));
             if (!file.open(QIODevice::ReadOnly)) {
                 qWarning("phone-agent: cannot read a spool record: %s", qPrintable(file.errorString()));
                 continue;
             }
-            const QJsonObject record = QJsonDocument::fromJson(file.readAll()).object();
-            Imported imported;
-            if (!m_store->importRecord(name, record, &imported)) {
-                qWarning("phone-agent: could not store a spool record; it stays in the spool");
-                continue;
-            }
-            // Stored: the service may delete its copy.
-            m_link->send({ModemRequest::AckSms, name}, [](bool ok, const QString &error) {
-                if (!ok)
-                    qWarning("phone-agent: sms-ack failed: %s", qPrintable(error));
-            });
-            if (imported.kind == Imported::Message) {
-                qInfo("phone-agent: stored message id=%lld length=%lld", imported.messageId, qlonglong(imported.body.size()));
-                m_notifier->show(QStringLiteral("message-%1").arg(imported.messageId), Notifier::Message,
-                                 tr("Message from %1").arg(nameOf(imported.peer)), shortened(imported.body));
-                emit MessagesChanged(imported.messageId);
-            } else if (imported.kind == Imported::Report && imported.messageId) {
-                qInfo("phone-agent: delivery report for message id=%lld: %s", imported.messageId,
-                      qPrintable(m_store->messageStatus(imported.messageId)));
-                emit MessagesChanged(imported.messageId);
-            }
+            store(name, QJsonDocument::fromJson(file.readAll()).object());
         }
     } while (m_rescan);
     m_scanning = false;
+}
+
+// The records the service has announced, one after another.
+void Agent::readNext() {
+    if (m_reading || m_records.isEmpty() || !m_link->connected())
+        return;
+    m_reading = true;
+    m_readAgain.stop();
+    const QString name = m_records.constFirst();
+    m_link->send({ModemRequest::ReadSms, name}, [this, name](const ModemReply &reply) {
+        m_reading = false;
+        if ((reply.ok && store(name, reply.result.toObject())) || reply.code == "bad_record") {
+            m_records.removeOne(name);
+            readNext();
+            return;
+        }
+        if (!reply.ok)
+            qWarning("phone-agent: sms-read failed: %s", qPrintable(reply.text));
+        // It stays at the service. The others do not have to wait for it.
+        if (m_link->connected() && !m_records.isEmpty()) {
+            if (m_records.removeOne(name))
+                m_records << name;
+            m_readAgain.start();
+        }
+    });
+}
+
+// Saves one record, and only then lets the service delete its copy.
+bool Agent::store(const QString &name, const QJsonObject &record) {
+    Imported imported;
+    if (!m_store->importRecord(name, record, &imported)) {
+        qWarning("phone-agent: could not store a message record; the service keeps it");
+        return false;
+    }
+    m_link->send({ModemRequest::AckSms, name}, [](const ModemReply &reply) {
+        if (!reply.ok)
+            qWarning("phone-agent: sms-ack failed: %s", qPrintable(reply.text));
+    });
+    if (imported.kind == Imported::Message) {
+        qInfo("phone-agent: stored message id=%lld length=%lld", imported.messageId, qlonglong(imported.body.size()));
+        m_notifier->show(QStringLiteral("message-%1").arg(imported.messageId), Notifier::Message,
+                         tr("Message from %1").arg(nameOf(imported.peer)), shortened(imported.body));
+        emit MessagesChanged(imported.messageId);
+    } else if (imported.kind == Imported::Report && imported.messageId) {
+        qInfo("phone-agent: delivery report for message id=%lld: %s", imported.messageId,
+              qPrintable(m_store->messageStatus(imported.messageId)));
+        emit MessagesChanged(imported.messageId);
+    }
+    return true;
 }
 
 qlonglong Agent::SendSms(const QString &number, const QString &text) {
@@ -308,22 +404,24 @@ void Agent::sendNext() {
         return;
     m_sending = true;
     const Outgoing message = m_outbox.dequeue();
-    m_link->send({ModemRequest::SendSms, message.number, message.text},
-                 [this, message](bool ok, const QString &reply) {
-                     QList<int> references;
-                     static const QRegularExpression list("reference=([0-9,]+)");
-                     for (const QString &reference : list.match(reply).captured(1).split(',', Qt::SkipEmptyParts))
-                         references << reference.toInt();
-                     m_store->setOutgoingResult(message.id, ok ? "sent" : "failed", references);
-                     qInfo("phone-agent: message id=%lld %s, parts=%lld", message.id, ok ? "sent" : "failed",
-                           qlonglong(references.size()));
-                     if (!ok)
-                         m_notifier->show(QStringLiteral("unsent-%1").arg(message.id), Notifier::Message,
-                                          tr("Message not sent"), shortened(message.text));
-                     emit MessagesChanged(message.id);
-                     m_sending = false;
-                     sendNext();
-                 });
+    const ModemRequest request{ModemRequest::SendSms, message.number, message.text};
+    // The network may take a minute for each part. This is the patience of the
+    // service's own client.
+    m_link->send(request, [this, message](const ModemReply &reply) {
+        QList<int> references;
+        for (const auto reference : reply.result["reference"].toArray())
+            references << reference.toInt();
+        m_store->setOutgoingResult(message.id, reply.ok ? "sent" : "failed", references);
+        qInfo("phone-agent: message id=%lld %s, parts=%lld", message.id, reply.ok ? "sent" : "failed",
+              qlonglong(references.size()));
+        if (!reply.ok) {
+            m_notifier->show(QStringLiteral("unsent-%1").arg(message.id), Notifier::Message,
+                             tr("Message not sent"), shortened(message.text));
+        }
+        emit MessagesChanged(message.id);
+        m_sending = false;
+        sendNext();
+    }, 430000);
 }
 
 // ------------------------------------------------------------------ calls
@@ -337,6 +435,13 @@ void Agent::callEvent(const QJsonObject &event) {
     const QString number = event.value("number").toString();
     const QDateTime now = QDateTime::currentDateTimeUtc();
 
+    if (m_held.remove(id)) {
+        // Taken over by the next instance, unless the ID stands for a new call.
+        const Call &old = m_calls[id];
+        const bool begins = state == "incoming" || state == "dialing" || state == "alerting";
+        if (old.direction != direction || old.number != number || (old.answered && begins))
+            finishCall(id);
+    }
     if (!m_calls.contains(id)) {
         if (state == QLatin1String("ended"))
             return;
@@ -370,13 +475,7 @@ void Agent::callEvent(const QJsonObject &event) {
                                  number.isEmpty() ? tr("Unknown number") : number, true);
         });
     } else if (state == QLatin1String("ended")) {
-        endCall(id, call);
-        // Retain the fields until the final signal has been constructed.
-        // The call reference points into the map.
-        const auto ended = m_calls.take(id);
-        if (m_calls.isEmpty() || m_bearerId == id)
-            watchCall(false);
-        emit CallStateChanged(id, ended.direction, state, ended.number);
+        finishCall(id);
         return;
     } else {
         if (state == QLatin1String("active") && !call.answered) {
@@ -390,6 +489,15 @@ void Agent::callEvent(const QJsonObject &event) {
         m_notifier->withdraw(callKey(id));
     }
     emit CallStateChanged(id, call.direction, state, call.number);
+}
+
+void Agent::finishCall(int id) {
+    endCall(id, m_calls[id]);
+    const auto ended = m_calls.take(id);
+    m_held.remove(id);
+    if (m_calls.isEmpty() || m_bearerId == id)
+        watchCall(false);
+    emit CallStateChanged(id, ended.direction, ended.state, ended.number);
 }
 
 void Agent::endCall(int id, Call &call) {
@@ -415,15 +523,15 @@ QString Agent::forward(const ModemRequest &operation) {
             self->m_dialGuard = QDeadlineTimer(0);
     };
     if (!calledFromDBus()) {
-        m_link->send(operation, [completed](bool ok, const QString &) { completed(ok); });
+        m_link->send(operation, [completed](const ModemReply &reply) { completed(reply.ok); });
         return {};
     }
     setDelayedReply(true);
     const QDBusMessage request = message();
-    m_link->send(operation, [request, completed](bool ok, const QString &reply) {
-        completed(ok);
-        QDBusConnection::sessionBus().send(ok ? request.createReply(reply)
-                                              : request.createErrorReply(QDBusError::Failed, reply));
+    m_link->send(operation, [request, operation, completed](const ModemReply &reply) {
+        completed(reply.ok);
+        QDBusConnection::sessionBus().send(reply.ok ? request.createReply(reply.text)
+                                                    : request.createErrorReply(QDBusError::Failed, reply.text));
     }, 30000);
     return {};
 }
@@ -450,6 +558,7 @@ QString Agent::Dial(const QString &number) {
 
 QString Agent::Answer() { return forward({ModemRequest::Answer}); }
 QString Agent::HangUp() { return forward({ModemRequest::HangUp}); }
+
 QString Agent::SendDtmf(const QString &digits) { return forward({ModemRequest::Dtmf, digits}); }
 
 QString Agent::Calls() const {
