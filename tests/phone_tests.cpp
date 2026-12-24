@@ -19,6 +19,7 @@
 #include "callstore.h"
 #include "contactbook.h"
 #include "contactphoto.h"
+#include "earscreen.h"
 #include "keytones.h"
 #include "phoneclient.h"
 #include "proximity.h"
@@ -983,6 +984,27 @@ private slots:
         sensor.setWatching(false);
         QVERIFY(!sensor.covered() && !sensor.watching());
         QCOMPARE(changed.size(), 4);
+    }
+
+    void theScreenIsAskedOffWhileCovered() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("iio:device0"));
+        const QString value = dir.path() + "/iio:device0/in_proximity_raw";
+        QVERIFY(write(value, "0\n"));
+        QVERIFY(write(dir.path() + "/iio:device0/in_proximity_nearlevel", "50\n"));
+        Proximity sensor(dir.path());
+        QStringList told;
+        EarScreen screen(&sensor, [&](const QString &request) { told << request; });
+        sensor.setWatching(true);
+        QVERIFY(told.isEmpty());
+        QVERIFY(write(value, "100\n"));
+        QTRY_COMPARE(told, QStringList{"near"});
+        // Said again for as long as it holds.
+        QTRY_COMPARE(told, (QStringList{"near", "near", "near"}));
+        sensor.setWatching(false);
+        QCOMPARE(told.last(), QString("far"));
+        QTest::qWait(1200);
+        QCOMPARE(told.size(), 4);
     }
 
     void theEarCantTouchTheCall() {

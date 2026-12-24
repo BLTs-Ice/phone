@@ -21,6 +21,7 @@
 #include "phoneclient.h"
 #include "backend.h"
 #include "contactbook.h"
+#include "earscreen.h"
 #include "modem/cellularlink.h"
 #include "modem/endpoints.h"
 #include "notifier.h"
@@ -32,6 +33,16 @@
 #include "translator.h"
 
 namespace {
+
+// The screen's owner on Omarchy A; elsewhere there is none to tell.
+void tellPower(const QString &request) {
+    QProcess control;
+    control.setProgram("/usr/libexec/omarchy-powerctl");
+    control.setArguments({request});
+    control.setStandardOutputFile(QProcess::nullDevice());
+    if (QFileInfo(control.program()).isExecutable())
+        control.startDetached();
+}
 
 // `phone agent`: no window. It runs as the user's phone-agent.service, which
 // has no display, so Qt draws (nothing) offscreen.
@@ -56,14 +67,7 @@ int runAgent(QGuiApplication &app) {
     Ringer ringer;
     Agent agent(&store, &link, &notifier, &ringer, endpoints->spool);
     agent.setStatusPath(endpoints->status);
-    agent.setScreenLight([] {
-        QProcess wake;
-        wake.setProgram("/usr/libexec/omarchy-powerctl");
-        wake.setArguments({"wake"});
-        wake.setStandardOutputFile(QProcess::nullDevice());
-        if (QFileInfo(wake.program()).isExecutable())
-            wake.startDetached();
-    });
+    agent.setScreenLight([] { tellPower(QStringLiteral("wake")); });
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     agent.setNamer([&book](const QString &number) { return book.nameFor(number); });
     if (!agent.registerOnBus()) {
@@ -128,6 +132,7 @@ int main(int argc, char *argv[]) {
         qWarning("phone: %s", qPrintable(error));
     SimSecurity sim(endpoints ? endpoints->control : QString(), endpoints ? endpoints->status : QString());
     Proximity proximity;
+    EarScreen earScreen(&proximity, tellPower);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
