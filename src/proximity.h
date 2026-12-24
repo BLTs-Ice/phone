@@ -33,6 +33,7 @@ private:
 
     QFile m_value;
     int m_level = 0;
+    int m_failed = 0; // readings in a row
     bool m_covered = false;
     QTimer m_poll;
 };

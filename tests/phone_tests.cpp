@@ -977,13 +977,17 @@ private slots:
         QTRY_VERIFY(!sensor.covered());
         QVERIFY(write(value, "100\n"));
         QTRY_VERIFY(sensor.covered());
-        // A reading that fails changes nothing.
+        // A few readings that fail change nothing. A sensor that stays silent
+        // gives the call back, and is trusted again once it answers.
         QVERIFY(QFile::remove(value));
         QTest::qWait(250);
         QVERIFY(sensor.covered());
+        QTRY_VERIFY(!sensor.covered());
+        QVERIFY(sensor.watching() && write(value, "100\n"));
+        QTRY_VERIFY(sensor.covered());
         sensor.setWatching(false);
         QVERIFY(!sensor.covered() && !sensor.watching());
-        QCOMPARE(changed.size(), 4);
+        QCOMPARE(changed.size(), 6);
     }
 
     void theScreenIsAskedOffWhileCovered() {
@@ -992,19 +996,56 @@ private slots:
         const QString value = dir.path() + "/iio:device0/in_proximity_raw";
         QVERIFY(write(value, "0\n"));
         QVERIFY(write(dir.path() + "/iio:device0/in_proximity_nearlevel", "50\n"));
+        const QString program = dir.path() + "/powerctl", log = dir.path() + "/told";
+        // Slow, as a busy service may be: a request must not overtake the one before.
+        const auto service = [&](const QByteArray &ending) {
+            return write(program, "#!/bin/sh\nsleep 0.3\necho \"$*\" >>'" + log.toLocal8Bit() + "'\n" + ending)
+                && QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        const auto told = [&] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? QString(file.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+        };
         Proximity sensor(dir.path());
-        QStringList told;
-        EarScreen screen(&sensor, [&](const QString &request) { told << request; });
+        QVERIFY(service("exit 0\n"));
+        EarScreen screen(&sensor, program);
         sensor.setWatching(true);
-        QVERIFY(told.isEmpty());
-        QVERIFY(write(value, "100\n"));
-        QTRY_COMPARE(told, QStringList{"near"});
+        QTest::qWait(400);
+        QVERIFY(told().isEmpty());
+
         // Said again for as long as it holds.
-        QTRY_COMPARE(told, (QStringList{"near", "near", "near"}));
+        QVERIFY(write(value, "100\n"));
+        QTRY_COMPARE(told(), (QStringList{"near", "near", "near"}));
         sensor.setWatching(false);
-        QCOMPARE(told.last(), QString("far"));
-        QTest::qWait(1200);
-        QCOMPARE(told.size(), 4);
+        QTRY_COMPARE(told().last(), QString("far"));
+        const auto said = told().size();
+        QTest::qWait(1500);
+        QCOMPARE(told().size(), said);
+
+        // Moved away again while the first request is still on its way.
+        QVERIFY(QFile::remove(log));
+        sensor.setWatching(true);
+        QVERIFY(sensor.covered());
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), (QStringList{"near", "far"}));
+
+        // A service that doesn't know the request is asked once each time.
+        QVERIFY(QFile::remove(log));
+        QVERIFY(service("echo unknown\nexit 1\n"));
+        sensor.setWatching(true);
+        QTest::qWait(2000);
+        QCOMPARE(told(), QStringList{"near"});
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), (QStringList{"near", "far"}));
+
+        // No such service: nothing to say, and the cover works without it.
+        QVERIFY(QFile::remove(log) && QFile::remove(program));
+        sensor.setWatching(true);
+        QVERIFY(sensor.covered());
+        QTest::qWait(1500);
+        QVERIFY(service("exit 0\n"));
+        sensor.setWatching(false);
+        QTRY_COMPARE(told(), QStringList{"far"});
     }
 
     void theEarCantTouchTheCall() {

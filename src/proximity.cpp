@@ -6,6 +6,9 @@ namespace {
 
 // Quick enough that the screen is off before the ear touches it.
 constexpr int PollMs = 100;
+// A phone that is waking may miss a few readings. A sensor that stays silent
+// for a second must not leave the call under the cover, out of reach.
+constexpr int GiveUpAfter = 10;
 
 int numberIn(const QString &path) {
     QFile file(path);
@@ -34,6 +37,7 @@ void Proximity::setWatching(bool on) {
     on = on && available();
     if (on == watching())
         return;
+    m_failed = 0;
     if (on) {
         m_poll.start();
         read();
@@ -44,16 +48,20 @@ void Proximity::setWatching(bool on) {
     emit watchingChanged();
 }
 
-// Each reading of a sysfs attribute needs the file opened again or rewound;
-// a sensor that can't be read (the phone is waking) says nothing new.
+// Each reading of a sysfs attribute needs the file opened again or rewound.
 void Proximity::read() {
-    if (!m_value.open(QIODevice::ReadOnly | QIODevice::Unbuffered))
-        return;
     bool ok = false;
-    const int value = m_value.readAll().trimmed().toInt(&ok);
-    m_value.close();
-    if (ok)
+    int value = 0;
+    if (m_value.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) {
+        value = m_value.readAll().trimmed().toInt(&ok);
+        m_value.close();
+    }
+    if (ok) {
+        m_failed = 0;
         setCovered(value >= m_level);
+    } else if (++m_failed >= GiveUpAfter) {
+        setCovered(false);
+    }
 }
 
 void Proximity::setCovered(bool on) {
