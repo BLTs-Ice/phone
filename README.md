@@ -115,7 +115,7 @@ All three apps honor `PHONE_COUNTRY_CODE`. A Turkish system locale or the value 
 
 Omarchy A packages can set `-DOMARCHY_ICON_SETS=ON` when configuring CMake with the system prefix. This installs theme templates in the Papercraft and Arcade sets. The Original set uses the standard hicolor SVG. For an existing per-user installation, use the [theme icon helper](https://github.com/BLTs-Ice/phone/blob/main/tools/theme-icons) from Phone.
 
-The [icon template](share/phone.svg.tpl) follows the Omarchy palette. A package can place it at `$OMARCHY_PATH/icons/papercraft/phone.svg.tpl` and in the corresponding Arcade directory. Per-user overrides live in `~/.config/omarchy/icons/<set>/`. Omarchy leaves an existing user SVG in place. Keep a backup of the stock [SVG](share/phone.svg) when converting a local installation. Reinstalling Phone preserves an existing theme link.
+The [icon template](share/phone.svg.tpl) follows the Omarchy palette. The icon is called `org.omarchy.Phone`, because other icon themes have a device called `phone`. A package can place the template at `$OMARCHY_PATH/icons/papercraft/org.omarchy.Phone.svg.tpl` and in the corresponding Arcade directory. Per-user overrides live in `~/.config/omarchy/icons/<set>/`. Omarchy leaves an existing user SVG in place. Keep a backup of the stock [SVG](share/phone.svg) when converting a local installation. Reinstalling Phone preserves an existing theme link.
 
 ## Shortcuts
 

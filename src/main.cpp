@@ -90,7 +90,7 @@ int main(int argc, char *argv[]) {
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
     app.setDesktopFileName("phone");
-    app.setWindowIcon(QIcon::fromTheme("phone", QIcon(":/phone.svg")));
+    app.setWindowIcon(QIcon::fromTheme("org.omarchy.Phone", QIcon(":/phone.svg")));
 
     if (agentMode)
         return runAgent(app);
