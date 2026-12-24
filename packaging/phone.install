@@ -1,0 +1,26 @@
+# Omarchy A draws the app icons only when the theme or the icon set changes.
+# Without this, a new app shows another theme's icon of the same name until then.
+draw_icons() {
+  local dir uid user home
+  [ -x /usr/bin/omarchy-theme-set-icons ] || return 0
+  for dir in /run/user/[1-9][0-9][0-9][0-9]*; do
+    [ -d "$dir" ] || continue
+    uid=${dir##*/}
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    home=$(getent passwd "$uid" | cut -d: -f6)
+    runuser -u "$user" -- env HOME="$home" OMARCHY_PATH=/usr/share/omarchy \
+      omarchy-theme-set-icons >/dev/null 2>&1 || :
+  done
+}
+
+post_install() {
+  draw_icons
+}
+
+post_upgrade() {
+  draw_icons
+}
+
+post_remove() {
+  draw_icons
+}
