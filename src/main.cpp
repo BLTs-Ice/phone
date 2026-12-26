@@ -16,6 +16,7 @@
 
 #include "agent.h"
 #include "appservice.h"
+#include "callrecorder.h"
 #include "callstore.h"
 #include "keytones.h"
 #include "phoneclient.h"
@@ -26,8 +27,11 @@
 #include "modem/endpoints.h"
 #include "notifier.h"
 #include "proximity.h"
+#include "recordingrules.h"
 #include "ringtonepicker.h"
+#include "settingsfile.h"
 #include "simsecurity.h"
+#include "sleepguard.h"
 #include "store.h"
 #include "theme.h"
 #include "translator.h"
@@ -67,6 +71,12 @@ int runAgent(QGuiApplication &app) {
     });
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     agent.setNamer([&book](const QString &number) { return book.nameFor(number); });
+    CallRecorder recorder(&store, CallRecorder::directoryFor(store.path()), CallRecorder::installedProgram());
+    recorder.setKeepAwake([] { return std::make_shared<SleepGuard>("A call is being recorded"); });
+    recorder.repair();
+    agent.setRecorder(&recorder, [&book](const QString &number) {
+        return RecordingRules::load(SettingsFile::path()).covers(number, book);
+    });
     if (!agent.registerOnBus()) {
         qCritical("phone-agent: org.omarchy.Phone is taken; is another agent running?");
         return 1;

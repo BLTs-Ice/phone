@@ -27,6 +27,9 @@ bool roomFor(const std::string &path) {
     return statvfs(path.c_str(), &disk) != 0 || (unsigned long long)(disk.f_bavail) * disk.f_frsize > Reserve;
 }
 
+// The service manager ends the agent and this together.
+volatile std::sig_atomic_t ended = 0;
+
 // Lines from the agent. False once it has closed its end.
 bool commands(std::string &buffer, std::string &line) {
     line.clear();
@@ -80,7 +83,7 @@ int record(const std::string &path) {
             reason = "full";
             break;
         }
-        if (!commands(buffer, line) || line == "stop")
+        if (!commands(buffer, line) || line == "stop" || ended)
             break;
         if (line == "pause" || line == "resume")
             capture.pause(line == "pause");
@@ -112,7 +115,7 @@ int play(const std::string &path) {
     fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
     std::string buffer, line;
     bool paused = false, over = false;
-    for (unsigned turn = 0; commands(buffer, line); ++turn) {
+    for (unsigned turn = 0; !ended && commands(buffer, line); ++turn) {
         if (line == "pause" || line == "resume") {
             paused = line == "pause";
             player.pause(paused);
@@ -145,6 +148,7 @@ int play(const std::string &path) {
 int main(int argc, char **argv) {
     prctl(PR_SET_DUMPABLE, 0);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGTERM, [](int) { ended = 1; });
     setvbuf(stdout, nullptr, _IOLBF, 0);
     if (argc == 3 && !strcmp(argv[1], "record"))
         return record(argv[2]);
