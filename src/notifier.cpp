@@ -29,7 +29,7 @@ QString Notifier::glyph(Kind kind) {
     case Sim:
         return QString::fromUcs4(U"\U000F04A7"); // md-sim
     case Recording:
-        return QString::fromUcs4(U"\U000F044B"); // md-record_rec
+        return QString::fromUcs4(U"\U000F0EC3"); // md-record_circle_outline
     }
     return {};
 }

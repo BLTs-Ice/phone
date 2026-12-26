@@ -91,9 +91,10 @@ if(TARGET call_audio)
 endif()
 if(TARGET phone-recording)
   add_executable(recording_tests tests/recording_tests.cpp)
-  target_link_libraries(recording_tests PRIVATE call_recording Qt6::Core Qt6::Test)
-  target_compile_definitions(recording_tests PRIVATE PHONE_RECORDING="$<TARGET_FILE:phone-recording>")
-  add_dependencies(recording_tests phone-recording)
+  target_link_libraries(recording_tests PRIVATE call_recording Qt6::Core Qt6::DBus Qt6::Network Qt6::Test)
+  target_compile_definitions(recording_tests PRIVATE PHONE_RECORDING="$<TARGET_FILE:phone-recording>"
+    PHONE_PROGRAM="$<TARGET_FILE:phone>")
+  add_dependencies(recording_tests phone-recording phone)
 endif()
 add_test(NAME voice_tests COMMAND voice_tests)
 
@@ -110,6 +111,9 @@ set(PHONE_UNITS phone-agent)
 if(TARGET phone-voice)
   install(TARGETS phone-voice RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   list(APPEND PHONE_UNITS phone-voice)
+endif()
+if(TARGET phone-recording)
+  install(TARGETS phone-recording RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 # Adwaita and Breeze have an icon called "phone", a device, that would show up
 # in place of this one.

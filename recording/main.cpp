@@ -102,15 +102,17 @@ int record(const std::string &path) {
     return 0;
 }
 
-// Plays a file. Takes "pause", "resume", "seek SECONDS" and "speed FACTOR", and
+// Plays a file from this second on. Takes "pause", "resume", "seek SECONDS" and "speed FACTOR", and
 // ends with the input. Prints "length SECONDS", then "at SECONDS" a few times a
 // second, and "end" when the file is over. It then waits for a "seek".
-int play(const std::string &path) {
+int play(const std::string &path, double from, double speed) {
     Recording::Player player;
     if (!player.open(path)) {
         std::puts("failed");
         return 1;
     }
+    player.seek(from);
+    player.setSpeed(speed);
     std::printf("length %.1f\n", player.seconds());
     fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
     std::string buffer, line;
@@ -123,9 +125,7 @@ int play(const std::string &path) {
             player.seek(std::atof(line.c_str() + 5));
             over = false;
         } else if (line.rfind("speed ", 0) == 0) {
-            const double speed = std::atof(line.c_str() + 6);
-            if (speed >= .5 && speed <= 3.)
-                player.setSpeed(speed);
+            player.setSpeed(std::atof(line.c_str() + 6));
         }
         if (!player.service(20)) {
             std::puts("failed");
@@ -152,13 +152,13 @@ int main(int argc, char **argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     if (argc == 3 && !strcmp(argv[1], "record"))
         return record(argv[2]);
-    if (argc == 3 && !strcmp(argv[1], "play"))
-        return play(argv[2]);
+    if (argc >= 3 && argc <= 5 && !strcmp(argv[1], "play"))
+        return play(argv[2], argc > 3 ? std::atof(argv[3]) : 0., argc > 4 ? std::atof(argv[4]) : 1.);
     if (argc == 3 && !strcmp(argv[1], "length")) {
         const double seconds = Recording::lengthOf(argv[2]);
         std::printf("%.1f\n", seconds);
         return seconds < 0.;
     }
-    std::fputs("Usage: phone-recording record|play|length FILE\n", stderr);
+    std::fputs("Usage: phone-recording record|length FILE\n       phone-recording play FILE [SECONDS [SPEED]]\n", stderr);
     return 2;
 }

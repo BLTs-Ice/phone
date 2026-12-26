@@ -53,7 +53,7 @@ QList<QVariantMap> CallStore::recents(int limit) {
         const QString direction = query.value(2).toString();
         rows << QVariantMap{{"callId", query.value(0)}, {"peer", query.value(1)}, {"direction", direction},
                             {"started", query.value(3)}, {"missed", direction == QLatin1String("incoming") && !answered},
-                            {"seconds", seconds}, {"recordings", query.value(6)}};
+                            {"seconds", seconds}, {"recorded", query.value(6)}};
     }
     return rows;
 }

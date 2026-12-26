@@ -17,7 +17,7 @@ public:
 
     // The newest calls first: callId, peer, direction ("incoming" or
     // "outgoing"), started (ms since the epoch), missed, and seconds (how
-    // long it was connected, 0 when it never was), and recordings (how many).
+    // long it was connected, 0 when it never was), and recorded (how many recordings it has).
     QList<QVariantMap> recents(int limit = 200);
     // The complete recordings, the newest first: recordingId, callId, peer,
     // direction, started (ms since the epoch), seconds and path.

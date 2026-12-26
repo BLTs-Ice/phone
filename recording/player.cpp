@@ -109,6 +109,7 @@ void Player::seek(double seconds) {
 }
 
 void Player::setSpeed(double speed) {
+    speed = std::clamp(speed, .5, 3.);
     const double at = position();
     m_speed = speed;
     m_stretch.setSpeed(speed);

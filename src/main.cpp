@@ -28,6 +28,7 @@
 #include "notifier.h"
 #include "proximity.h"
 #include "recordingrules.h"
+#include "recordings.h"
 #include "ringtonepicker.h"
 #include "settingsfile.h"
 #include "simsecurity.h"
@@ -127,6 +128,9 @@ int main(int argc, char *argv[]) {
     Backend backend(&store, &client, &keyTones);
     ContactBook book(qEnvironmentVariable("CONTACTS_DIR"));
     backend.setContactBook(&book);
+    Recordings recordings(&store, &client, &backend);
+    recordings.setContactBook(&book);
+    recordings.setKeepAwake([] { return std::make_shared<SleepGuard>("A recording is playing"); });
     RingtonePicker ringtones;
     // Nothing plays over a call.
     QObject::connect(&backend, &Backend::callChanged, &ringtones, [&] {
@@ -147,6 +151,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("ringtones", &ringtones);
+    engine.rootContext()->setContextProperty("recordings", &recordings);
     engine.rootContext()->setContextProperty("sim", &sim);
     engine.rootContext()->setContextProperty("proximity", &proximity);
     engine.load(QUrl("qrc:/Main.qml"));
@@ -165,6 +170,7 @@ int main(int argc, char *argv[]) {
     if (startSim)
         sim.request();
     QObject::connect(&service, &AppService::dialRequested, &backend, &Backend::setEntry);
+    QObject::connect(&service, &AppService::recordingsRequested, &recordings, &Recordings::showNumbers);
     QObject::connect(&service, &AppService::callRequested, &backend, [&backend](const QString &number) {
         backend.call(number);
     });

@@ -5,7 +5,7 @@ set -euo pipefail
 # the real sound devices, the desktop's session or a network.
 top=$(cd "$(dirname "$0")/.." && pwd)
 if [[ "${1:-}" != "--inside" ]]; then
-    exec timeout -k 5 90 unshare --user --map-current-user --net -- \
+    exec timeout -k 5 "${PHONE_TEST_TIMEOUT:-90}" unshare --user --map-current-user --net -- \
         dbus-run-session --config-file="$top/tools/demo-bus.conf" -- "$0" --inside "$@"
 fi
 shift

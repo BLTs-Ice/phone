@@ -1192,7 +1192,7 @@ void AgentTests::askedRecordingWaitsForTheAnswer() {
     QTRY_COMPARE(recordingState(*r), QString("recording"));
     r->service->emitEvent(call(1, "outgoing", "ended"));
     QTRY_COMPARE(CallStore(r->store->path()).recordings().size(), 2);
-    QCOMPARE(CallStore(r->store->path()).recents().first()["recordings"].toInt(), 2);
+    QCOMPARE(CallStore(r->store->path()).recents().first()["recorded"].toInt(), 2);
     // The user can also turn off what the rule turned on.
     r->covered = true;
     r->service->emitEvent(call(2, "outgoing", "dialing"));

@@ -3,12 +3,19 @@
 #include "soundfile.h"
 #include "streams.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QPointer>
 #include <QProcess>
 #include <QTest>
 #include <cmath>
 #include <memory>
+#include <unistd.h>
 
 namespace {
 constexpr int Far = 500, Near = 950, Music = 1700;
@@ -217,6 +224,31 @@ private slots:
         QVERIFY(level(soundOf(file("held.opus")), Far, 2.2, 2.9) > 2000);
     }
 
+    // PHONE_TEST_LONG is its length in seconds.
+    void aLongCallKeepsItsLength() {
+        const int seconds = qEnvironmentVariableIntValue("PHONE_TEST_LONG");
+        if (!seconds)
+            QSKIP("PHONE_TEST_LONG is not set");
+        QProcess recorder;
+        begin(recorder, file("long.opus"));
+        QElapsedTimer clock;
+        clock.start();
+        talk(seconds * 1000);
+        const double lasted = clock.elapsed() / 1000.;
+        QFile usage(QString("/proc/%1/stat").arg(recorder.processId())), memory(QString("/proc/%1/statm").arg(recorder.processId()));
+        QVERIFY(usage.open(QIODevice::ReadOnly) && memory.open(QIODevice::ReadOnly));
+        const auto fields = usage.readAll().split(' ');
+        const double busy = (fields[13].toDouble() + fields[14].toDouble()) / sysconf(_SC_CLK_TCK);
+        const auto pages = memory.readAll().split(' ').value(1).toInt();
+        QVERIFY(end(recorder).startsWith("saved"));
+        const double length = Recording::lengthOf(file("long.opus").toStdString());
+        const auto sound = soundOf(file("long.opus"));
+        qInfo("%.2f s of %.2f s, %.1f MB an hour, %.1f%% of a core, %d MB of memory, near the end far %.0f, near %.0f", length, lasted,
+              QFile(file("long.opus")).size() / length * 3600 / 1e6, busy / lasted * 100, pages * 4 / 1024,
+              level(sound, Far, length - 3, length - 2), level(sound, Near, length - 3, length - 2));
+        QVERIFY(std::abs(length - lasted) < .5);
+    }
+
     void aKilledRecorderLeavesWhatItHad() {
         QProcess recorder;
         begin(recorder, file("killed.opus"));
@@ -301,6 +333,72 @@ private slots:
         QVERIFY(again > 1.1 && again < 1.7);
         player.closeWriteChannel();
         QVERIFY(player.waitForFinished(1000));
+    }
+
+    // The whole way, with a service that only says how the call goes.
+    void theAgentRecordsAndFinishesAfterACrash() {
+        QLocalServer service;
+        QVERIFY(service.listen(file("service.sock")));
+        QPointer<QLocalSocket> events;
+        connect(&service, &QLocalServer::newConnection, this, [&] {
+            auto *wire = service.nextPendingConnection();
+            connect(wire, &QLocalSocket::readyRead, this, [&events, wire] {
+                const bool subscribed = wire->readLine().trimmed() == "events";
+                wire->write(subscribed ? "ok\n" : "error: Unknown command\n");
+                if (subscribed)
+                    events = wire;
+                else
+                    wire->disconnectFromServer();
+            });
+        });
+        const auto say = [&](const char *state) {
+            events->write(QByteArray(R"({"event":"call","id":1,"direction":"outgoing","number":"+12025550101","state":")") + state + "\"}\n");
+            events->flush();
+        };
+        const auto ask = [](const char *method, const QVariantList &arguments = {}) {
+            auto call = QDBusMessage::createMethodCall("org.omarchy.Phone", "/org/omarchy/Phone", "org.omarchy.Phone", method);
+            call.setArguments(arguments);
+            return QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui, 1000).arguments().value(0);
+        };
+        const auto count = [&] { return ask("RecordingCount", {QStringList{"+12025550101"}}).toInt(); };
+        QVERIFY(QDir().mkpath(qEnvironmentVariable("XDG_CONFIG_HOME") + "/phone"));
+        QFile settings(qEnvironmentVariable("XDG_CONFIG_HOME") + "/phone/settings.json");
+        QVERIFY(settings.open(QIODevice::WriteOnly) && settings.write(R"({"recording":{"automatic":"all"}})") > 0);
+        settings.close();
+        qputenv("PHONE_CELLULAR_SOCKET", service.fullServerName().toUtf8());
+
+        auto agent = std::make_unique<QProcess>();
+        agent->setProcessChannelMode(QProcess::ForwardedChannels);
+        agent->start(PHONE_PROGRAM, {"agent"});
+        QTRY_VERIFY(events);
+        say("dialing");
+        QTRY_VERIFY(ask("RecordingState").toString().contains("armed"));
+        say("active");
+        talk(2500);
+        QVERIFY(ask("RecordingState").toString().contains("\"recording\""));
+        say("ended");
+        QTRY_COMPARE(count(), 1);
+        const QDir directory(qEnvironmentVariable("XDG_DATA_HOME") + "/phone/recordings");
+        QCOMPARE(directory.entryList(QDir::Files).size(), 1);
+        const auto sound = soundOf(directory.filePath(directory.entryList(QDir::Files)[0]));
+        const double seconds = sound.size() / 16000.;
+        qInfo("%.1f s, far %.0f, near %.0f", seconds, level(sound, Far, .5, 1.5), level(sound, Near, .5, 1.5));
+        QVERIFY(seconds > 2 && seconds < 3.2);
+        QVERIFY(level(sound, Far, .5, 1.5) > 2000 && level(sound, Near, .5, 1.5) > 2000);
+
+        // An agent that dies leaves a recording that the next one completes.
+        say("active");
+        talk(2000);
+        QCOMPARE(directory.entryList(QDir::Files).size(), 2);
+        agent->kill();
+        QVERIFY(agent->waitForFinished(2000));
+        events = nullptr;
+        agent->start(PHONE_PROGRAM, {"agent"});
+        QTRY_VERIFY(events);
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(directory.entryList(QDir::Files).size(), 2);
+        agent->terminate();
+        QVERIFY(agent->waitForFinished(2000));
     }
 };
 
