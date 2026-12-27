@@ -1,5 +1,6 @@
 // Records synthetic calls. The call's own streams are the ones the cellular
 // service uses. Run through tests/with-sound.
+#include "loudness.h"
 #include "soundfile.h"
 #include "streams.h"
 
@@ -14,6 +15,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTest>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <unistd.h>
@@ -174,6 +176,34 @@ private slots:
         QVERIFY(level(right, Near, 1, 3) > 2000 && level(left, Near, 1, 3) < 60);
         QVERIFY(level(left, Music, 1, 3) < 60 && level(right, Music, 1, 3) < 60);
         QCOMPARE(QFile::permissions(file("both.opus")) & 0x0077, QFile::Permissions());
+    }
+
+    // Syllables of a third of a second with short breaks, over steady noise.
+    void aQuietMicrophoneIsAsLoudAsTheOtherSide() {
+        const auto speak = [](double voice, double noise) {
+            Recording::Loudness loudness(16000);
+            double loudest = 0., spoken = 0., silent = 0.;
+            int words = 0, breaks = 0;
+            for (int i = 0; i < 16000 * 12; ++i) {
+                const bool pause = i >= 16000 * 8, word = !pause && i % 8000 < 5300;
+                const double hiss = noise * std::sin(i * 2.1) * std::sin(i * .37);
+                const double sample = hiss + (word ? voice * std::sin(2 * M_PI * i * Near / 16000) : 0.);
+                const double out = loudness(int16_t(std::lround(sample)));
+                loudest = std::max(loudest, std::abs(out));
+                if (word && i > 16000)
+                    spoken += out * out, ++words;
+                if (pause && i > 16000 * 11)
+                    silent += out * out, ++breaks;
+            }
+            return std::array{loudest, std::sqrt(spoken / words), std::sqrt(silent / breaks)};
+        };
+        // The microphone of an iPhone 8 Plus, 30 dB below the other side.
+        const auto quiet = speak(400, 3);
+        QVERIFY2(quiet[1] > 5000 && quiet[0] < 13500, qPrintable(QString("%1 %2").arg(quiet[1]).arg(quiet[0])));
+        // A headset that is loud and hisses: its voice stays, its hiss does not grow.
+        const auto loud = speak(9000, 60);
+        QVERIFY2(loud[1] > 5000 && loud[0] < 13500, qPrintable(QString("%1 %2").arg(loud[1]).arg(loud[0])));
+        QVERIFY2(loud[2] < 120 && quiet[2] < 60, qPrintable(QString("%1 %2").arg(loud[2]).arg(quiet[2])));
     }
 
     void aMutedMicrophoneIsNotRecorded() {
