@@ -193,8 +193,8 @@ Item {
             unit: page.unit
             glyph: updates.automatic ? "\u{F0132}" : "\u{F0131}" // md-checkbox_marked / _blank_outline
             glyphColor: updates.automatic ? theme.accent : Qt.alpha(theme.foreground, 0.5)
-            title: qsTr("Tell me about new versions")
-            detail: qsTr("Asks GitHub once a day")
+            title: qsTr("Check for updates automatically")
+            detail: qsTr("Once a day. You get a notification. Nothing is installed by itself.")
             onClicked: updates.automatic = !updates.automatic
         }
     }
