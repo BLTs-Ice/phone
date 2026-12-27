@@ -270,7 +270,7 @@ void Capture::readNear() {
             if (input)
                 m_path.record(input + i, count);
             while (m_path.speech.size())
-                samples.push_back(m_loudness(m_path.speech.pop()));
+                samples.push_back(m_path.speech.pop());
         }
         pa_stream_drop(m_near.stream);
     }

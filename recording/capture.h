@@ -2,7 +2,6 @@
 
 #include "callpath.h"
 #include "frame.h"
-#include "loudness.h"
 
 #include <chrono>
 #include <cstdint>
@@ -77,7 +76,6 @@ private:
     Voice::Mode m_mode;
     Voice::CallPath m_path;
     Voice::Level m_level;
-    Loudness m_loudness{Rate};
     double m_left = 0., m_right = 0.;
 };
 } // namespace Recording
