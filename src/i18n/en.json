@@ -237,5 +237,7 @@
   "English": "English",
   "Language": "Language",
   "Same as Omarchy A": "Same as Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Phone, Messages, Contacts and their notifications use this language."
+  "Phone, Messages, Contacts and their notifications use this language.": "Phone, Messages, Contacts and their notifications use this language.",
+  "Could not check for updates": "Could not check for updates",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub gave an answer that makes no sense. Try again later."
 }

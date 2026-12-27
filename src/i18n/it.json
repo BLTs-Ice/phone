@@ -240,5 +240,7 @@
   "English": "Italiano",
   "Language": "Lingua",
   "Same as Omarchy A": "Come Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Telefono, Messaggi, Contatti e le loro notifiche usano questa lingua."
+  "Phone, Messages, Contacts and their notifications use this language.": "Telefono, Messaggi, Contatti e le loro notifiche usano questa lingua.",
+  "Could not check for updates": "Impossibile cercare aggiornamenti",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub ha dato una risposta incomprensibile. Riprova più tardi."
 }

@@ -240,5 +240,7 @@
   "English": "Português",
   "Language": "Idioma",
   "Same as Omarchy A": "Igual ao Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "O Telefone, as Mensagens, os Contactos e as suas notificações usam este idioma."
+  "Phone, Messages, Contacts and their notifications use this language.": "O Telefone, as Mensagens, os Contactos e as suas notificações usam este idioma.",
+  "Could not check for updates": "Não foi possível procurar atualizações",
+  "GitHub gave an answer that makes no sense. Try again later.": "O GitHub deu uma resposta incompreensível. Tente de novo mais tarde."
 }

@@ -237,5 +237,7 @@
   "English": "Deutsch",
   "Language": "Sprache",
   "Same as Omarchy A": "Wie Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Telefon, Nachrichten, Kontakte und ihre Benachrichtigungen verwenden diese Sprache."
+  "Phone, Messages, Contacts and their notifications use this language.": "Telefon, Nachrichten, Kontakte und ihre Benachrichtigungen verwenden diese Sprache.",
+  "Could not check for updates": "Suche nach Updates nicht möglich",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub hat eine unverständliche Antwort gegeben. Versuche es später erneut."
 }

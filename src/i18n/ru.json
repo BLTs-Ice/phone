@@ -243,5 +243,7 @@
   "English": "Русский",
   "Language": "Язык",
   "Same as Omarchy A": "Как в Omarchy A",
-  "Phone, Messages, Contacts and their notifications use this language.": "Телефон, Сообщения, Контакты и их уведомления используют этот язык."
+  "Phone, Messages, Contacts and their notifications use this language.": "Телефон, Сообщения, Контакты и их уведомления используют этот язык.",
+  "Could not check for updates": "Не удалось проверить обновления",
+  "GitHub gave an answer that makes no sense. Try again later.": "GitHub прислал непонятный ответ. Повторите позже."
 }
