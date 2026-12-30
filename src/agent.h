@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <functional>
 
+#include "dialplan.h"
+
 class Modem;
 struct ModemReply;
 struct ModemRequest;
@@ -146,6 +148,7 @@ private:
     RecordRule m_recordRule;
     QString m_spool;
     QString m_statusPath, m_sim, m_modem, m_bearer;
+    DialPlan m_dialPlan;
     bool m_callsSupported = true, m_smsSupported = true;
     int m_bearerId = -1;
     enum Presence { Unset, Empty, Present };

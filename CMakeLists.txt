@@ -25,6 +25,13 @@ target_link_libraries(phone_core PUBLIC phone_modem
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Sql)
 target_compile_options(phone_core PUBLIC -Wall -Wextra)
 
+# External providers can delegate national number handling to the agent.
+find_package(libphonenumber CONFIG QUIET)
+if(TARGET libphonenumber::phonenumber-shared)
+  target_compile_definitions(phone_core PRIVATE PHONE_HAS_NUMBERING_PLANS)
+  target_link_libraries(phone_core PRIVATE libphonenumber::phonenumber-shared)
+endif()
+
 add_executable(phone src/main.cpp src/resources.qrc)
 target_link_libraries(phone PRIVATE phone_core)
 
@@ -65,12 +72,13 @@ enable_testing()
 add_executable(phone_tests tests/phone_tests.cpp src/resources.qrc)
 target_link_libraries(phone_tests PRIVATE phone_core Qt6::Test)
 add_test(NAME phone_tests COMMAND phone_tests)
-set_tests_properties(phone_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PHONE_COUNTRY_CODE=90")
+# Exercise Turkish contact and SMS fixtures while calls keep the dialled digits.
+set_tests_properties(phone_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LC_ALL=;LANG=tr_TR.UTF-8")
 
 add_executable(agent_tests tests/agent_tests.cpp)
 target_link_libraries(agent_tests PRIVATE phone_core Qt6::Test)
 add_test(NAME agent_tests COMMAND agent_tests)
-set_tests_properties(agent_tests PROPERTIES ENVIRONMENT PHONE_COUNTRY_CODE=90)
+set_tests_properties(agent_tests PROPERTIES ENVIRONMENT "LC_ALL=;LANG=tr_TR.UTF-8")
 
 add_executable(voice_tests tests/voice_tests.cpp)
 target_include_directories(voice_tests PRIVATE voice)
